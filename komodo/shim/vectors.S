@@ -26,7 +26,25 @@ vector_table:
 	ventry 2	/* fiq  */
 	ventry 3	/* serror */
 	/* Current EL, SP_ELx */
-	ventry 4
+	/* sync: if exc_probe_armed is set (s2mpu.c register probes), record the hit, skip the
+	 * faulting instruction and return, so a register the bus refuses costs one log line
+	 * instead of the boot. Otherwise the normal red-screen path. Shim runs at EL2. */
+	.align 7
+	stp	x16, x17, [sp, #-16]!
+	adrp	x16, exc_probe_armed
+	ldr	w17, [x16, :lo12:exc_probe_armed]
+	cbz	w17, 9f
+	mov	w17, #1
+	adrp	x16, exc_probe_hit
+	str	w17, [x16, :lo12:exc_probe_hit]
+	mrs	x17, elr_el2
+	add	x17, x17, #4
+	msr	elr_el2, x17
+	ldp	x16, x17, [sp], #16
+	eret
+9:	ldp	x16, x17, [sp], #16
+	mov	x18, #4
+	b	exc_common
 	ventry 5
 	ventry 6
 	ventry 7

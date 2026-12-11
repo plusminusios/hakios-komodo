@@ -214,6 +214,35 @@ int loader_prepare(uintptr_t dtb, const struct fb_info *fb, struct loader_result
     ba->deviceTreeP = adt_pa - pa_of_va;        /* XNU reads it with MMU on: a VA */
     ba->deviceTreeLength = (uint32_t)p->adt_size;
     for (int i = 0; i < BOOT_LINE_LENGTH; i++) ba->CommandLine[i] = p->cmdline[i];
+#if !defined(SHIM_HOST) && !defined(LOADER_HOST)
+    /* append the shim's S2MPU g3d readback as boot-args, so the captured XNU log
+     * (komodo_mali.c) shows whether CTRL0.ENABLE stuck after we cleared it at EL2 */
+    {
+        extern uint32_t s2mpu_diag_ver, s2mpu_diag_ctrl0, s2mpu_diag_ctrl0b, s2mpu_diag_mpt0,
+                        s2mpu_diag_nctx, s2mpu_diag_ctxcfg, s2mpu_diag_proten, s2mpu_diag_refused,
+                        s2mpu_diag_pe0, s2mpu_diag_ctx0, s2mpu_diag_mpt00;
+        extern uint64_t g3d_smc_prot_ret, g3d_smc_ppcfw_ret, g3d_smc_protd_ret, g3d_smc_ppcoff_ret, g3d_smc_tzsave_ret, g3d_smc_tzrest_ret;
+        extern uint32_t g3d_pd_result;
+        static const char hx[] = "0123456789abcdef";
+        int pos = 0;
+        while (pos < BOOT_LINE_LENGTH - 1 && ba->CommandLine[pos]) pos++;
+        /* one string, entries separated by '|': a pointer table would need ABS64 relocations */
+        static const char tags[] = " s2mpu_ver=0x| s2mpu_c0=0x| s2mpu_c0b=0x| s2nctx=0x| s2ctx=0x| s2pe=0x| s2mpt0=0x| s2ref=0x|"
+                                   " s2pe0=0x| s2ctx0=0x| s2mpt00=0x| g3dprot=0x| g3dppcfw=0x| pdr=0x| protd=0x| ppcoff=0x| tzsave=0x| tzrest=0x|";
+        const char *tp = tags;
+        uint32_t vals[18] = { s2mpu_diag_ver, s2mpu_diag_ctrl0, s2mpu_diag_ctrl0b,
+                             s2mpu_diag_nctx, s2mpu_diag_ctxcfg, s2mpu_diag_proten, s2mpu_diag_mpt0, s2mpu_diag_refused,
+                             s2mpu_diag_pe0, s2mpu_diag_ctx0, s2mpu_diag_mpt00,
+                             (uint32_t)g3d_smc_prot_ret, (uint32_t)g3d_smc_ppcfw_ret,
+                             g3d_pd_result, (uint32_t)g3d_smc_protd_ret, (uint32_t)g3d_smc_ppcoff_ret, (uint32_t)g3d_smc_tzsave_ret, (uint32_t)g3d_smc_tzrest_ret };
+        for (int k = 0; k < 18; k++) {
+            for (; *tp && *tp != '|'; tp++) if (pos < BOOT_LINE_LENGTH - 1) ba->CommandLine[pos++] = *tp;
+            if (*tp == '|') tp++;
+            for (int i = 7; i >= 0 && pos < BOOT_LINE_LENGTH - 1; i--) ba->CommandLine[pos++] = hx[(vals[k] >> (i * 4)) & 0xf];
+        }
+        ba->CommandLine[pos] = 0;
+    }
+#endif
     ba->memSizeActual = p->mem_size;
 
     out->entry_pa = p->entry_va + pa_of_va;

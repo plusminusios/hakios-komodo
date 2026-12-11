@@ -24,14 +24,14 @@ gcc -O1 -Wall -Wextra -DLOADER_HOST -o "$TMP/loader" loader.c fdt.c console.c ho
 "$TMP/loader" | sed 's/^/   /'
 
 echo "== 5. freestanding aarch64 build + link -> Image =="
-for f in start.S shim.c fb.c fdt.c console.c mmu.c loader.c vectors.S exceptions.c wdt.c; do
+for f in start.S shim.c fb.c fdt.c console.c mmu.c loader.c vectors.S exceptions.c wdt.c s2mpu.c; do
   aarch64-linux-gnu-gcc $CF -c "$f" -o "$TMP/$(basename ${f%.*}).o"
 done
-abs=$(aarch64-linux-gnu-readelf -r "$TMP"/shim.o "$TMP"/fb.o "$TMP"/fdt.o "$TMP"/console.o "$TMP"/mmu.o "$TMP"/loader.o "$TMP"/exceptions.o "$TMP"/wdt.o 2>/dev/null | grep -c ABS64 || true)
+abs=$(aarch64-linux-gnu-readelf -r "$TMP"/shim.o "$TMP"/fb.o "$TMP"/fdt.o "$TMP"/console.o "$TMP"/mmu.o "$TMP"/loader.o "$TMP"/exceptions.o "$TMP"/wdt.o "$TMP"/s2mpu.o 2>/dev/null | grep -c ABS64 || true)
 [ "$abs" = 0 ] || { echo "   ERROR: $abs ABS64 relocations in C objects"; exit 1; }
 echo "   ABS64 relocations: 0 (position-independent image OK)"
 aarch64-linux-gnu-gcc $CF -static -T shim.ld -Wl,--build-id=none -Wl,--no-warn-rwx-segments -Wl,-N \
-  "$TMP"/start.o "$TMP"/shim.o "$TMP"/fb.o "$TMP"/fdt.o "$TMP"/console.o "$TMP"/mmu.o "$TMP"/loader.o "$TMP"/vectors.o "$TMP"/exceptions.o "$TMP"/wdt.o -o "$TMP/shim.elf"
+  "$TMP"/start.o "$TMP"/shim.o "$TMP"/fb.o "$TMP"/fdt.o "$TMP"/console.o "$TMP"/mmu.o "$TMP"/loader.o "$TMP"/vectors.o "$TMP"/exceptions.o "$TMP"/wdt.o "$TMP"/s2mpu.o -o "$TMP/shim.elf"
 aarch64-linux-gnu-objcopy -O binary "$TMP/shim.elf" "$TMP/Image"
 magic=$(xxd -s 0x38 -l 4 -p "$TMP/Image")
 [ "$magic" = "41524d64" ] || { echo "   ERROR: bad Image magic $magic"; exit 1; }

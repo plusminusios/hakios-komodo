@@ -18,7 +18,7 @@ h1{font-size:22px;margin:0 0 6px;line-height:1.25}
 h2{font-size:17px;margin:30px 0 12px;display:flex;align-items:center;gap:9px}
 h2 .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .ok .dot{background:var(--grn)} .blk .dot{background:var(--red)} .no .dot{background:var(--yel)} .info .dot{background:var(--acc)}
-ul{margin:0;padding-left:20px} li{margin:7px 0}
+ul,ol{margin:0;padding-left:20px} li{margin:7px 0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
 b.g{color:var(--grn)} b.r{color:var(--red)} b.y{color:var(--yel)} b.a{color:var(--acc)}
 code{font-family:var(--mono);font-size:13px;background:#1b2230;border:1px solid var(--line);padding:1px 5px;border-radius:5px;color:#cfe0ff}
@@ -32,50 +32,53 @@ a{color:var(--acc)}
 <div class="wrap">
 <header>
 <h1>HackiOS / Darwin XNU&nbsp;→&nbsp;Pixel 9 Pro XL</h1>
-<div class="sub">Порт ядра Apple XNU/Darwin (iOS 16, xnu-8796.141.3) на физический Pixel 9 Pro XL &middot; codename <b>komodo</b> &middot; board zumapro &middot; SoC <b>Google Tensor G4</b></div>
+<div class="sub">Порт ядра Apple XNU/Darwin и iOS 16.5 (xnu-8796.141.3) на физический Pixel 9 Pro XL &middot; codename <b>komodo</b> &middot; board zumapro &middot; SoC <b>Google Tensor G4</b></div>
 <div class="tags">
 <span class="tag">RAM-only (fastboot boot)</span>
 <span class="tag">Android не тронут</span>
-<span class="tag">база: ios-tegu / ios-sweet</span>
-<span class="tag">обратная связь: фото экрана</span>
+<span class="tag">SpringBoard + тач + 60 Гц</span>
+<span class="tag">декабрь 2026</span>
 </div>
 </header>
 
-<p class="small mut">Всё тестируется только в оперативке через <code>fastboot boot</code> — ничего не прошивается. UART/debug-кабеля нет; единственный канал отладки от железа — фото framebuffer-консоли.</p>
+<p class="small mut">Всё тестируется только в оперативке через <code>fastboot boot</code> — ничего не прошивается. Корень iOS приходит с ПК по USB; постоянной установки пока нет. Консоль ядра читается по USB, фотографировать экран не нужно.</p>
+
+<div class="card">
+<b class="g">Кратко.</b> Система доходит до <b>SpringBoard</b>: живой экран 1344×2992 при 60 Гц, работающий тач, приложения запускаются. Один заезд держится до ~10 минут и сам возвращает телефон в Android. Остались два больших блока: <b class="r">UFS</b> (постоянная память) и <b class="r">Mali GPU</b> (ускорение; интерфейс пока рисует CPU).
+</div>
 
 <h2 class="ok"><span class="dot"></span>Что уже работает (проверено на железе)</h2>
 <ul>
-<li><b class="g">Сборка XNU на Linux без macOS</b> — LLVM 18.1.8 + theos cctools (ld64) + macOS 13.3 SDK. Собирает <code>kernel.development.tegu</code> (Mach-O arm64 PIE) за ~2 мин.</li>
+<li><b class="g">Сборка XNU на Linux без macOS</b> — LLVM 18.1.8 + theos cctools (ld64) + macOS 13.3 SDK. Ядро <code>kernel.development.tegu</code> (Mach-O arm64 PIE) собирается за ~2 мин.</li>
 <li><b class="g">Загрузка через ABL</b> — arm64 Image-шим (flags=0xa, AVB-footer), спуск <code>EL2 → EL1</code>, вшитый payload <code>KOMOXNU</code>, старт XNU.</li>
-<li><b class="g">Darwin 22.6.0 грузится</b> — ранний arm_init, MMU, kprintf.</li>
-<li><b class="g">Экран</b> — AppleCLCD <code>1344×2992 @ 0xfac00000</code> (адрес из boot_args/DPU).</li>
-<li><b class="g">14 ГБ верхнего банка RAM</b> (0x880000000); окно XNU на чистом 0x98000000.</li>
-<li><b class="g">IOKit / TeguPlatformExpert</b>, AppleKeyStore, Sandbox, AMFI (заглушки).</li>
-<li><b class="g">userspace: init запускается как PID 1</b> — рабочий пользовательский режим Darwin на Pixel.</li>
-<li>payload вшит в образ ядра (не зависит от ramdisk ABL); chained fixups (PIE) разрешены.</li>
+<li><b class="g">8 ядер</b> — все CPU поднимаются через PSCI <code>CPU_ON</code>; планировщик, таймеры и IPI работают.</li>
+<li><b class="g">Дисплей</b> — AppleCLCD, панель <code>1344×2992</code>, stride 5376, 60 Гц. В заезде 1115-2157 счётчик дошёл до <b>2000 swaps</b>, среднее ~1.8 мс/кадр.</li>
+<li><b class="g">Тач</b> — Synaptics S3908TG на Samsung USI SPI: прошивка на месте, 128-байтные отчёты, <code>/dev/hakios-touch</code> → <code>TeguHID</code> → IOHIDEventService. Боковые кнопки тоже работают.</li>
+<li><b class="g">USB</b> — после <code>fastboot boot</code> телефон перечисляется как <code>1209:0002</code>, отдаёт консоль на endpoint <code>0x81</code> и поднимает сеть CDC-ECM.</li>
+<li><b class="g">iOS userland</b> — <code>init</code>, <code>launchd</code>, <code>backboardd</code>, SpringBoard; приложения стартуют по запросу.</li>
+<li><b class="g">Автозавершение</b> — <code>teguautoreset=N</code> через PSCI возвращает телефон в Android. Наблюдённые заезды: 397 с и 630 с.</li>
 </ul>
 
-<h2 class="blk"><span class="dot"></span>Главный блокер: UFS (встроенная память)</h2>
+<h2 class="info"><span class="dot"></span>Как устроена загрузка</h2>
+<pre>ABL --fastboot boot--> shim (EL2→EL1, fb-консоль, FDT)
+                         └─ KOMOXNU payload → XNU
+                                               │
+хост --USB 1209:0002--> push-root.py --> /dev/md0 (system.apfs, корень)
+                                         /dev/md1 (root.apfs, вшит в образ)</pre>
+<p class="small"><code>md0</code> — <code>system.apfs</code> (~2.5 ГБ, по USB), <code>md1</code> — <code>root.apfs</code> (~6 МБ, вшит и смонтирован на <code>/redwood</code>). Без <code>md1</code> <code>stage0</code> останавливается.</p>
+
+<h2 class="blk"><span class="dot"></span>Блокер №1: UFS (внутренняя память)</h2>
 <div class="card">
-Хост <b>Samsung Exynos UFS (UFSHCI 3.0)</b>. При передаче управления ABL <b class="r">усыпляет UniPro-линк</b> / оставляет в фатальном состоянии:
+Хост <b>Samsung Exynos UFS (UFSHCI 3.0)</b>. ABL оставляет UniPro-линк в hibernate / фатальном состоянии:
 <ul>
-<li>на handoff: <code>HCS</code> DP=1 (устройство на месте), <code>PA_PWRMode</code> 0x11 (HS, 2 линии), но <b class="r">DME_PEER_GET (устройство) FAIL (res 0xa)</b>;</li>
+<li>на handoff: <code>HCS</code> DP=1, <code>PA_PWRMode</code> 0x11 (HS, 2 линии), но <b class="r">DME_PEER_GET FAIL (res 0xa)</b>;</li>
 <li><code>UPMCRS = 5</code> (PWR_FATAL_ERROR); transfer-реквесты висят вечно (OCS 0xf).</li>
 </ul>
 </div>
-<p><b>Исключено (проверено):</b> <span class="small">DMA/S2MPU-фенсинг, MCQ, auto-hibernate (AHIT=0), ACG/клоки (CLKSTOP=0), UTRLCLR, FMP (UFSPR_SECURE), CMU-клок, голый DME_HIBER_EXIT (→ UPMCRS=5).</span></p>
-<p><b>Портирована</b> вендорная последовательность выхода из H8 из mainline Linux (<code>ufs-exynos.c</code> + <code>phy-gs101-ufs.c</code>): <code>phy_notify_state(HIBERN8_EXIT)</code> = PMA-записи <code>tensor_gs101_pre_h8_exit</code> + CDR-lock перед UIC-командой. <b class="y">Пока не помогло</b> — и обнаружено, что <b class="y">записи в PMA не применяются</b> (чтение идёт, запись не остаётся).</p>
+<p><b>Исключено:</b> <span class="small">DMA/S2MPU-фенсинг, MCQ, auto-hibernate (AHIT=0), ACG/клоки (CLKSTOP=0), UTRLCLR, FMP (UFSPR_SECURE), CMU-клок, голый DME_HIBER_EXIT (→ UPMCRS=5).</span></p>
+<p><b>Портирован</b> выход из H8 из mainline Linux (<code>ufs-exynos.c</code> + <code>phy-gs101-ufs.c</code>): PMA-записи <code>tensor_gs101_pre_h8_exit</code> + CDR-lock. <b class="y">Не помогло</b>: <b class="y">записи в PMA (0x13204000) не применяются</b> — чтения идут, запись не остаётся. Изоляция PHY в PMU (TrustZone) из EL1 недоступна.</p>
 
-<h2 class="info"><span class="dot"></span>Открытый вопрос для контрибьюторов</h2>
-<div class="card small">
-Почему записи в PMA (<code>0x13204000</code>) не стикаются?
-<ul>
-<li>APB-клок PHY включён (чтения идут). Изоляция PHY в PMU (<code>0x15463EC0</code>, bit0) <b>из EL1 недоступна</b> — прямой доступ даёт SError (TrustZone); ABL её уже снял.</li>
-<li>Гипотезы: нужен PHY-ref-clock / спец-enable для латча записей; либо путь через secure monitor (SMC); либо реальный способ — <b>полный HCE-reset + холодная калибровка PMA (gs101 CFG_PRE_INIT, ~60 записей) + DME_LINKSTARTUP + смена pwr-mode</b> вместо выхода из H8.</li>
-</ul>
-</div>
-
-<h2 class="info"><span class="dot"></span>Карта UFS-регистров komodo (DT + Linux)</h2>
+<h2 class="info"><span class="dot"></span>UFS-регистры komodo</h2>
 <pre>ufs@13200000:  hci 0x13200000/0x200 | vs_hci 0x13201100/0x2000
                unipro 0x13280000/0x8000 | ufsp 0x132a0000/0xa014
                phy-pma 0x13204000/0x4000 (real 0x3000)  (+0x13208000/0x804)
@@ -84,42 +87,58 @@ PMU (gs101) 0x15460000 ; ufs-phy-iso off 0x3ec0 bit0 (secure)
 CAP 0x1383ff1f (32 UTR, 64-bit, auto-H8, crypto) ; VER 0x300 ; HCMID 0x106
 PMA: адресация (index&lt;&lt;2) ; TRSV повторяется каждые 0x200 index/линию</pre>
 
-<h2 class="no"><span class="dot"></span>Чего НЕ будет (честно)</h2>
+<h2 class="blk"><span class="dot"></span>Блокер №2: Mali-G715 (CSF)</h2>
+<div class="card small">
+GPU определён верно: <code>GPU_ID 0xb8a21030</code>, 7 шейдерных ядер, прошивка r51p0 вшита. Домены питания уже включены. Шим открывает S2MPU GPU по V9-последовательности стокового драйвера Pixel: <code>VERSION 90000000</code>, <code>NUM_CONTEXT 8</code>, <code>CTX_CFG fedcba98</code>, <code>MPT[0,0] 00000006</code> — RW-запись легла, но <code>PROT_EN</code> остался 0, и MCU не отвечает. Подозреваемые: маппинг S2MPU и <code>PPCFW</code> через EL3 (вызовы вернули <code>ffffffff</code>). План — <code>komodo/gpu-handoff/MALI-RUNPLAN.md</code>.
+</div>
+
+<h2 class="no"><span class="dot"></span>Чего пока нет (честно)</h2>
 <ul>
-<li>Тач / кнопки / USB / Wi-Fi / GPU на komodo <b>выключены</b> — у tegu они Qualcomm (SM7150), у нас Tensor/Exynos: нужны свои драйверы (Synaptics S3908TG по SPI Samsung USI, dwc3, Mali GPU, Broadcom Wi-Fi, PMIC S2MPG14 через ACPM). Для Tensor их никто не портировал.</li>
-<li>Полноценный iOS-UI (SpringBoard, аппы, анимации) как на <b>Poco X5 Pro</b> — там Snapdragon и драйверы уже написаны автором. Для Pixel это месяцы-годы. Реалистичный обозримый максимум — загрузка ядра + возможно лого, без рабочего ввода/сети.</li>
+<li><b>Постоянной установки.</b> UFS не работает, корень каждый раз приходит по USB; между перезагрузками ничего не сохраняется.</li>
+<li><b>GPU-ускорения.</b> Metal/GLES недоступны, интерфейс рисует CPU.</li>
+<li><b>Wi-Fi, сотовой связи, камеры.</b> Драйверов komodo нет.</li>
+<li><b>Проверенного аудио/вибро/батареи.</b> Исходники <code>komodo_audio.c</code> / <code>komodo_vibro.c</code> есть, но в проверенном пути загрузки не участвуют.</li>
 </ul>
 
-<h2 class="info"><span class="dot"></span>Как собирать и тестировать</h2>
+<h2 class="info"><span class="dot"></span>Как собрать и запустить</h2>
 <pre># 1. ядро (без macOS)
-cd ~/hakios-port/xnu-linux && ./run-build.sh          # или --from 6
+cd xnu-linux && ./run-build.sh            # или --from 6
 
-# 2. образ UFS-теста (RAM-only)
-~/hakios-port/build-ufs.sh 0x116 xnu-ufsP-phy         # MODE PREFIX
+# 2. RAM-образ (для iOS нужны userland/*.apfs)
+./build-usbroot.sh 2600 xnu-usbroot-ios
 
-# 3. запуск (телефон в fastboot: Питание+Громкость-вниз)
-~/hakios-port/boot-ufs.sh P                           # P|A|B|C|D|R|RA|I|IC
-# смотреть баннер "UFS VERDICT", фоткать</pre>
-<p class="small mut"><code>ufsmode</code> биты: 0x1 byte-offsets · 0x2 4K PRDT · 0x4 NEXUS · 0x8 exynos-wake · 0x10 ABL-DMA-area · 0x20 FMP · 0x40 iocc-sysreg · 0x80 full-reset+relink · 0x100 PHY h8-exit assist · 0x200 PMU-isolation poke (SError, не включать).</p>
+# 3. запуск; телефон в fastboot
+./boot-usbroot.sh ios                     # или ./ios.sh 60
+# консоль: logs-phone/*.txt, разбор: python3 -I analyze-run.py</pre>
+<p class="small mut">Полная инструкция — <code>INSTALL.ru.md</code>. Скрипты определяют корень репозитория сами; образы APFS ожидаются в <code>userland/</code>.</p>
 
 <h2 class="info"><span class="dot"></span>Ключевые файлы</h2>
 <ul class="small">
-<li><code>xnu-linux/.../bsd/dev/tegu_ufs.c</code> — драйвер UFS (вся работа тут)</li>
-<li><code>komodo/ci/tegu_ufs.c.phy-h8-exit.snapshot</code> — актуальная копия</li>
-<li><code>komodo/ci/0082..0092-komodo-*.patch</code> — серия патчей поверх tegu</li>
-<li><code>komodo/shim/</code> — загрузочный шим (EL2→EL1), <code>mkxnuboot.py</code>, <code>komodo-base.dtb</code></li>
-<li>Linux для портирования: <code>drivers/ufs/host/ufs-exynos.c</code>, <code>drivers/phy/samsung/phy-gs101-ufs.c</code>, <code>phy-samsung-ufs.{c,h}</code></li>
+<li><code>xnu-linux/.../bsd/dev/tegu_ufs.c</code> — драйвер UFS; <code>komodo/ci/tegu_ufs.c</code> — актуальная копия</li>
+<li><code>bsd/dev/komodo_tcm.c</code>, <code>komodo_keys.c</code>, <code>komodo_fb.c</code> — тач, кнопки, дисплей</li>
+<li><code>bsd/dev/komodo_mali*.c</code>, <code>komodo_mali_fw.h</code> — GPU и прошивка CSF</li>
+<li><code>komodo/shim/</code> — шим, framebuffer-консоль, FDT, payload loader</li>
+<li><code>komodo/ci/008x..009x-komodo-*.patch</code> — серия патчей поверх tegu</li>
+<li><code>komodo/gpu-handoff/</code> — отчёт и runplan по Mali/S2MPU</li>
 </ul>
 
 <h2 class="info"><span class="dot"></span>Что нужно прямо сейчас</h2>
 <ol class="small">
-<li>Понять, почему PMA (<code>0x13204000</code>) не принимает записи — клок/enable PHY, или нужен SMC/secure путь.</li>
-<li>Либо реализовать полный холодный bring-up (HCE reset + gs101 PMA CFG_PRE_INIT + LINKSTARTUP + pwr-mode) — выход из ABL-hibernate стабильно фаталит.</li>
-<li>Идеально — человек с доступом к Tensor UFS PHY или с downstream-исходником Google <code>ufs-exynos</code> / <code>ufs-cal-if</code> для zumapro.</li>
+<li><b>UFS:</b> понять, почему PMA (<code>0x13204000</code>) не принимает записи — клок/enable PHY или secure-путь через SMC; либо сделать полный холодный bring-up (HCE reset + gs101 <code>CFG_PRE_INIT</code> + <code>LINKSTARTUP</code> + pwr-mode).</li>
+<li><b>Mali CSF:</b> довести V9-настройку S2MPU и <code>PPCFW</code> до ответа MCU, затем перенести модель panthor.</li>
+<li><b>Питание/аудио:</b> ввести существующие драйверы в обычный путь загрузки и подтвердить логом.</li>
 </ol>
 
+<h2 class="no"><span class="dot"></span>Безопасность</h2>
+<ul class="small">
+<li>Только <code>fastboot boot</code>. Никаких <code>flash</code>, <code>erase</code>, <code>format</code>, <code>set_active</code>.</li>
+<li>Никогда не загружаться с <code>tegubattery=1</code>. PMIC не писать, кроме двух битов питания тача.</li>
+<li>Не трогать S2MPU GPU по <code>0x1EE70000</code> — им владеет EL2 (pKVM).</li>
+<li>Заезды на живом телефоне — только с явного разрешения владельца. Зависший сеанс: удерживать питание ~15 секунд.</li>
+</ul>
+
 <footer>
-Статус на 2026-11-02. Всё RAM-only, Android цел. XNU реально грузится до userspace (PID 1) на Pixel 9 Pro XL — упёрлись в драйвер UFS. Детали, адреса регистров и команды — выше.
+Статус на декабрь 2026. Всё RAM-only, Android цел. XNU грузится до SpringBoard на Pixel 9 Pro XL — упёрлись в UFS и GPU. Технические детали, адреса регистров и команды — в STATUS-komodo.md и INSTALL.ru.md.
 </footer>
 </div>
 </body>

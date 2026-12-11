@@ -134,15 +134,23 @@ def node(name, props=(), children=()):
     n.children = list(children)
     return n
 
-def d22ap_product(path=D22AP_ADT):
+def d22ap_identity(path=D22AP_ADT):
+    """(root props, /product props, /product/haptics props) of the real D22AP
+    tree, as the emulator's mkidentity.py takes them; None when the file is absent."""
     if not os.path.exists(path):
-        print(f'warning: {path} missing, no /product node (ok for bring-up)', file=sys.stderr)
+        print(f'warning: {path} missing, no /product node: MobileGestalt answers defaults '
+              f'and the second tier of iOS services (nanoregistryd, sharingd ...) never starts', file=sys.stderr)
         return None
     root, _ = _parse(open(path, 'rb').read())
+    skip = ('name', 'AAPL,phandle')
+    rskip = skip + ('#address-cells', '#size-cells', 'clock-frequency', 'platform-name',
+                    'time-stamp', 'secure-root-prefix')
+    take = lambda n, sk: [(k, v) for k, f, v in n.props if not f and k not in sk]
     for c in root.children:
         if _name(c) == 'product':
-            return [(k, v) for k, f, v in c.props if not f and k not in ('name', 'AAPL,phandle')]
-    return None
+            hap = [take(h, skip) for h in c.children if _name(h) == 'haptics']
+            return take(root, rskip), take(c, skip), (hap[0] if hap else None)
+    raise SystemExit(f'{path}: no /product node')
 
 def build(qemu=False, highmem=False, seed=None):
     phys_base, mem_size = (HIGH_PHYS_BASE, HIGH_MEM_SIZE) if highmem else (PHYS_BASE, MEM_SIZE)
@@ -170,6 +178,18 @@ def build(qemu=False, highmem=False, seed=None):
         ('effective-production-status-ap', u32(0)),
         ('certificate-security-mode', u32(1)),
         ('effective-security-mode-sep', u32(1)),
+        # What iBoot also reports and MobileGestalt builds the device's identity
+        # (UDID) from, with the serial number below. Without the two addresses it
+        # asks its helper for the factory data, is refused, and waits -- and lsd,
+        # which wants the identity to finish seeding its database, with it: the
+        # 1012 s from SpringBoard to installd in every run up to m33 (lsd's stack
+        # sat in a semaphore wait under libMobileGestalt). Made-up,
+        # locally administered values, as the reference loader uses
+        # (emu/.../xnuloader/loader.c), not this phone's.
+        ('mac-address-wifi0', bytes([0x02, 0x4b, 0x4d, 0x44, 0x00, 0x01])),
+        ('mac-address-bluetooth0', bytes([0x02, 0x4b, 0x4d, 0x44, 0x00, 0x02])),
+        ('board-id', u32(0x06)),
+        ('software-behavior', bytes(16)),
     ], [node('memory-map', [ph()]),
         node('asmb', [ph(), ('lp-sip0', u64(0x6f)), ('lp-sip1', u32(1))])])
 
@@ -252,19 +272,44 @@ def build(qemu=False, highmem=False, seed=None):
         ('opposed-power-vol-buttons', u32(1)),
     ])
 
-    product_props = d22ap_product()
-    product = [node('product', [ph()] + product_props)] if product_props else []
+    ident = d22ap_identity()
+    root_extra, product = [], []
+    if ident:
+        root_extra, product_props, haptics_props = ident
+        # Dynamic Island (15.11, asked for): SpringBoard shows the system aperture for the
+        # artwork subtype of the iPhone 14 Pro, 2556 (the iPhone X is 2436). KOMODO_SUBTYPE=2436
+        # gives back the plain status bar.
+        subtype = int(os.environ.get('KOMODO_SUBTYPE', '2556'))
+        product_props = [(k, u32(subtype) if k == 'artwork-device-subtype' else v) for k, v in product_props]
+        kids = [node('haptics', [ph()] + haptics_props)] if haptics_props is not None else []
+        product = [node('product', [ph()] + product_props, kids)]
 
-    return node('device-tree', [
+    root_props = [
         ph(),
         ('compatible', cstr('D22AP') + cstr('iPhone10,3') + cstr('xiaomi,tegu') + cstr('google,komodo') + cstr('google,zumapro') + cstr('AppleARM')),
         ('model', cstr('iPhone10,3')),
         ('target-type', cstr('D22')),
         ('target-sub-type', cstr('D22AP')),
+        # iBoot writes this on a real phone (the D22AP dump has it zeroed); the reference loader
+        # sets it too (xnuloader/loader.c). MobileGestalt answers HardwarePlatform from
+        # IOPlatformExpertDevice "platform-name": without it CoreVideo logs "Failed to read
+        # HardwarePlatform, MG query returned NULL" (CollectionsPoster, m40).
+        ('platform-name', cstr('t8015')),
         ('manufacturer', cstr('Apple Inc.')),
         ('#address-cells', u32(2)),
         ('#size-cells', u32(2)),
-    ], [chosen, defaults, cpus, arm_io, fbcon, buttons] + product + ([] if qemu else [ufs]))
+        # the rest of what the reference loader puts at the root for MobileGestalt
+        ('serial-number', b'KMD00HAKIOS1'.ljust(32, b'\0')),
+        ('mlb-serial-number', b'KMD00HAKIOS1MLB00'.ljust(32, b'\0')),
+        ('model-number', b'MQAC2'.ljust(32, b'\0')),
+        ('region-info', b'LL/A'.ljust(32, b'\0')),
+        ('regulatory-model-number', b'A1865'.ljust(32, b'\0')),
+    ]
+    # the rest of the phone's root identity (what we do not say ourselves), as the emulator has it
+    ours = {k for k, _ in root_props}
+    root_props += [(k, v) for k, v in root_extra if k not in ours]
+    return node('device-tree', root_props,
+                [chosen, defaults, cpus, arm_io, fbcon, buttons] + product + ([] if qemu else [ufs]))
 
 
 if __name__ == '__main__':

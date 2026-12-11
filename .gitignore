@@ -16,3 +16,11 @@ xnu-linux/dl/
 xnu-linux/deps/
 xnu-linux/theos/
 xnu-linux/xnu-src/
+# local runtime inputs and outputs (never commit)
+platform-tools/
+userland/
+ipa-serve/
+work/
+logs-phone/
+*.apfs
+*.ipa

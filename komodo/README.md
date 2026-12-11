@@ -17,10 +17,14 @@ dipa-studio/ios-sweet      (SM7150, база)
 
 **komodo (Pixel 9 Pro XL) и tegu (Pixel 9a) — один и тот же SoC (zumapro).**
 Поэтому порт под komodo — это адаптация ios-tegu на уровне устройства, а не порт
-с нуля. Важно (честно): сам ios-tegu **ещё не загрузился на железе** — XNU
-собирается в CI, 81 патч применяется, QEMU-smoke даёт data abort; Milestone 2
-(shim на телефоне) не пройден. То есть это такой же bring-up, но зрелее и под наш
-SoC. Это самый реалистичный путь; «готового iOS на Pixel 9 Pro XL сегодня» нет.
+с нуля.
+
+**Текущее состояние (декабрь 2026):** iOS 16.5 загружается до SpringBoard поверх
+корня, приходящего по USB; работают экран 1344×2992 @ 60 Гц, тач Synaptics,
+8 ядер и USB-консоль. Заезд держится до ~10 минут и сам возвращает телефон в
+Android. Открыты UFS (постоянная память) и Mali GPU. Подробности — в
+[`../STATUS-komodo.md`](../STATUS-komodo.md), установка — в
+[`../INSTALL.ru.md`](../INSTALL.ru.md).
 
 ## Карта железа komodo — ПРОВЕРЕНО на живом устройстве (2026-11-01)
 
@@ -69,22 +73,23 @@ smp/vectors) переиспользуются как платформенный 
 
 - [x] M0  Карта железа komodo (проверена на устройстве)
 - [x] M1a ADT-генератор под komodo (офлайн-проверен)
-- [ ] M1b Собрать XNU xnu-8796 + 81 патч, адаптированных под komodo
-       (требует macOS/CI; патчи tegu → komodo: machine-config, fb 1344×2992,
-       touch, идентичность). **Нужна сборочная среда Apple xnu.**
-- [ ] M2  shim грузится на komodo через `fastboot boot` (не прошивая),
-       вывод — framebuffer-консоль (адрес fb из живого FDT). Канал отладки без
-       кабеля: фото экрана + ramoops-дамп после reboot (ramoops 0xfd3ff000).
-- [ ] M3  XNU до prompt (PSCI + GICv3 + timer), cpus=1 → 4 → 8
-- [ ] M4  framebuffer-консоль 30 Гц стабильна (основной канал без кабеля)
-- [ ] M5  UFS + HFS+ root + образ iPhone X 16.7.16 (ВНИМАНИЕ: запись в userdata
-       сотрёт Android — только с явного согласия)
-- [ ] M6  тач + кнопки + SpringBoard
+- [x] M1b Собрать XNU xnu-8796 + 81 патч, адаптированных под komodo
+       (сборка на Linux без macOS, `../xnu-linux/run-build.sh`)
+- [x] M2  shim грузится на komodo через `fastboot boot`, framebuffer-консоль
+- [x] M3  XNU до userspace: PSCI + GICv3 + timer, 8 ядер
+- [x] M4  framebuffer 1344×2992 @ 60 Гц стабилен
+- [x] M5a iOS 16.5 userland + SpringBoard поверх корня по USB (RAM-only)
+- [ ] M5b UFS + собственный корень (постоянная установка) — **главный блокер**
+- [x] M6a тач S3908TG + кнопки + SpringBoard
+- [ ] M6b Mali-G715 / Metal / GLES — GPU не стартует (S2MPU/PPCFW)
 
 ## Ограничения (честно)
 - Нет отладочного кабеля (SuzyQ/SBU) — у пользователя обычный USB-C. Канал
-  обратной связи без кабеля: framebuffer (фото) + ramoops-дамп. UART наружу не
+  обратной связи — USB-консоль (`push-root.py`) и framebuffer; UART наружу не
   выведен (console=ttynull).
-- Запись root-образа на userdata стирает Android — делается только по явной
-  команде, на этапе M5.
-- Сборка XNU требует среды Apple (macOS/CI) — локально здесь не воспроизводится.
+- Пока не работает UFS: корень iOS приходит с ПК по USB, постоянной установки и
+  сохранения данных между перезагрузками нет. Запись root-образа в userdata
+  (когда UFS заработает) сотрёт Android — только с явного согласия.
+- GPU/Mali не поднят: интерфейс рисуется на CPU, Metal/GLES недоступны.
+- Сборка XNU теперь воспроизводится на Linux без macOS (`../xnu-linux/run-build.sh`),
+  macOS/CI больше не нужны.

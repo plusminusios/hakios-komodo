@@ -23,9 +23,24 @@ WDT_OFF ?= 1
 ifeq ($(WDT_OFF),1)
 CFLAGS  += -DSHIM_WDT_OFF
 endif
+# EL3 g3d calls (PROTECTION_SET + PPCFW_RESTORE) in s2mpu.c. G3D_SMC=0 leaves them out
+# so the S2MPU V9 sequence can be tested on its own.
+G3D_SMC ?= 1
+ifeq ($(G3D_SMC),3)
+CFLAGS  += -DG3D_PD_CYCLE
+endif
+ifeq ($(S2MPU_DENY),1)
+CFLAGS  += -DS2MPU_DENY
+endif
+ifneq ($(S2MPU_DENY_GB),)
+CFLAGS  += -DS2MPU_DENY_GB=$(S2MPU_DENY_GB)
+endif
+ifeq ($(G3D_SMC),0)
+CFLAGS  += -DNO_G3D_SMC
+endif
 LDFLAGS := -static -T shim.ld -Wl,--build-id=none -Wl,--no-warn-rwx-segments -Wl,-N
 
-OBJS := start.o shim.o fb.o fdt.o console.o mmu.o loader.o vectors.o exceptions.o wdt.o
+OBJS := start.o shim.o fb.o fdt.o console.o mmu.o loader.o vectors.o exceptions.o wdt.o s2mpu.o
 
 # Tools (companions live one dir up).
 MKPAYLOAD   ?= ../mkpayload_komodo.py

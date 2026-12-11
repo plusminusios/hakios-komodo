@@ -17,14 +17,31 @@
 
 enum { FB_SRC_FALLBACK = 0, FB_SRC_SIMPLEFB = 1, FB_SRC_CHOSEN = 2, FB_SRC_DPP = 3 };
 
-/* zumapro DPU registers (confirmed on komodo: drmdecon@19470000,
- * drmdpp@19900000; identical to zuma Pixel 8 Pro, panel 1344x2992):
- *   DPP0 RDMA_BASEADDR_P0 @ 0x19900040 holds the live bootloader fb address.
- *   DECON0 TRIG_CON        @ 0x19470030 — write 0x3061 to UNMASK the hardware
- *   trigger so the panel scans out the framebuffer (masked = 0x3070 = black). */
+/* zumapro DPU registers. Every number below is from Google's own sources for
+ * this exact SoC, not from a sibling: the bases from komodo's own DTB
+ * (drmdecon@19470000 reg-names "main", drmdpp@19900000 reg-names "dma"), the
+ * offsets and bit positions from kernel/google-modules/display/samsung, branch
+ * android-gs-caimito-6.1-android16, cal_9865/ -- 9865 IS Tensor G4.
+ *
+ *   regs-dpp.h:175    RDMA_BASEADDR_P0      0x0040
+ *   regs-decon.h:95   TRIG_CON              0x0030
+ *   regs-decon.h:112  HW_TRIG_EN            (1 << 0)
+ *   regs-decon.h:108  HW_TRIG_MASK_DECON    (1 << 4)
+ *   regs-decon.h:132  SHD_REG_UP_REQ        0x0050
+ *   regs-decon.h:133  SHD_REG_UP_REQ_GLOBAL (1 << 31)
+ *   regs-decon.h:137  SHD_REG_UP_REQ_CMP    (1 << 20)
+ *
+ * DPP0 RDMA_BASEADDR_P0 holds the live bootloader framebuffer address. It is a
+ * 32-bit register and the address we read is physical, because ABL runs with
+ * the DPU SysMMU off; once Linux is up the same register holds an IOVA instead.
+ */
 #define DPP0_RDMA_BASEADDR_P0  0x19900040UL
 #define DECON0_TRIG_CON        0x19470030UL
-#define DECON0_TRIG_UNMASK     0x3061U
+#define DECON0_SHD_REG_UP_REQ  0x19470050UL
+#define HW_TRIG_EN             (1U << 0)
+#define HW_TRIG_MASK_DECON     (1U << 4)
+#define SHD_REG_UP_REQ_GLOBAL  (1U << 31)
+#define SHD_REG_UP_REQ_CMP     (1U << 20)
 
 struct fb_info {
     uint64_t base;

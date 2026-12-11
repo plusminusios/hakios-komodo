@@ -1,0 +1,12 @@
+# HakiOS komodo: the phone re-enumerates as a vendor-class device after
+# `fastboot boot` of a usbroot image, and push-root.py has to claim interface 0
+# on it. Without this rule libusb cannot open the device as a normal user and
+# the transfer dies with "claim interface 0: Access denied", which on this port
+# costs a whole reboot to discover.
+#
+# Install once:
+#   sudo cp 99-hakios-usbroot.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#
+# 1209:0002 is the pid.codes test VID/PID that bsd/dev/tegu_usb.c reports.
+SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0002", MODE="0666", TAG+="uaccess"

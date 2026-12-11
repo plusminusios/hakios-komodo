@@ -20,6 +20,10 @@ struct exc_record {
     uint32_t ec;
 };
 
+/* vectors.S sync-at-EL2 fast path: armed around a register access that may be refused. */
+volatile uint32_t exc_probe_armed;
+volatile uint32_t exc_probe_hit;
+
 volatile struct exc_record g_last_exc __attribute__((aligned(64)));
 
 void exc_handler(uint64_t esr, uint64_t elr, uint64_t far, uint64_t type)

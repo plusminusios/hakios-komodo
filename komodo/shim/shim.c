@@ -32,6 +32,7 @@ struct shim_report g_shim_report;
 
 void exc_init(void);   /* exceptions.c: install vectors + clear record */
 void wdt_disable(void); /* wdt.c: no-op unless built with WDT_OFF=1 */
+void s2mpu_open_g3d(void); /* s2mpu.c: open GPU DMA filter from EL2 */
 
 /* Read-only hardware probes, ONLY when there is no payload (diag images):
  * answers for the next steps without risking an XNU boot. Each label is drawn
@@ -115,6 +116,9 @@ void shim_main(const void *fdt, uint64_t fb_override)
      * not return (jumps into the kernel). On a missing/invalid payload it
      * returns an error, which we show and then park. */
     wdt_disable();
+#ifndef SHIM_HOST
+    s2mpu_open_g3d();   /* EL2, before dropping to EL1 (device build only) */
+#endif
     const char *lerr = loader_boot(r->fdt_ptr, &r->fb);
     if (lerr) {
         con_logstr(lerr, C_RED);

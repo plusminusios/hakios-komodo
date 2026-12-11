@@ -62,6 +62,7 @@ _stext:
 	/* Stack. */
 	adrp	x1, _stack_top
 	add	x1, x1, :lo12:_stack_top
+	msr	spsel, #1		/* always SP_ELx: the probe fast path in vectors.S lives in the SP_ELx sync slot */
 	mov	sp, x1
 
 	/* Zero .bss. */
