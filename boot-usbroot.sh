@@ -56,7 +56,7 @@ if [ -n "$EMBED" ]; then
   [ -f "$EMBED" ] || { echo "нет $EMBED (нужен как md1)"; exit 1; }
   RAMDISK="$EMBED" "$ROOT/build-usbroot.sh" "$MB" "$IMG" >/dev/null || { echo "сборка образа не удалась"; exit 1; }
 else
-  "$ROOT/build-usbroot.sh" "$MB" "$IMG" >/dev/null || { echo "сборка образа не удалась"; exit 1; }
+  RAMDISK=none "$ROOT/build-usbroot.sh" "$MB" "$IMG" >/dev/null || { echo "сборка образа не удалась"; exit 1; }
 fi
 
 # Права на 1209:0002 проверяем ДО перезагрузки телефона. Иначе заливка упадёт

@@ -3,7 +3,9 @@
 # decoded form at komodo/research/d22ap.adt, where mkadt_komodo.py takes /product from.
 # Touches only this PC; nothing goes to the phone.
 set -e
-HERE=$(cd "$(dirname "$0")" && pwd); EMU=$HERE/../emu/hackios-xnu-kernel
+HERE=$(cd "$(dirname "$0")" && pwd)
+EMU=${HAKIOS_XNU_KERNEL:-$HERE/../emu/hackios-xnu-kernel}
+[ -d "$EMU" ] || EMU=$HERE/../hackios-xnu-kernel
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 python3 "$EMU/sysimage/fetch-from-ipsw.py" Firmware/all_flash/DeviceTree.d22ap.im4p "$W/dt.im4p"
 python3 "$EMU/xnuloader/im4p.py" "$W/dt.im4p" "$W/dt.lzfse"

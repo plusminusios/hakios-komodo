@@ -78,7 +78,7 @@ if [ "$MODE" = full ]; then
   [ -f "$SYS" ] || { echo "нет $SYS"; exit 1; }
   RAMDISK="$RD" "$ROOT/build-usbroot.sh" "$MB" "$IMG" "$ARGS" || { echo "сборка не удалась"; exit 1; }
 else
-  "$ROOT/build-usbroot.sh" "$MB" "$IMG" "$ARGS" >/dev/null || { echo "сборка не удалась"; exit 1; }
+  RAMDISK=none "$ROOT/build-usbroot.sh" "$MB" "$IMG" "$ARGS" >/dev/null || { echo "сборка не удалась"; exit 1; }
 fi
 
 echo ">> телефон:"

@@ -32,7 +32,7 @@ EXTRA="touchprobe=$STAGE"
 [ -n "$PEEK" ] && EXTRA="$EXTRA touchpeek=$PEEK touchpeeklen=$PEEKLEN"
 
 echo ">> собираю образ зонда: $EXTRA"
-"$ROOT/build-usbroot.sh" 64 xnu-probe "$EXTRA" >/dev/null || { echo "сборка не удалась"; exit 1; }
+RAMDISK=none "$ROOT/build-usbroot.sh" 64 xnu-probe "$EXTRA" >/dev/null || { echo "сборка не удалась"; exit 1; }
 
 echo ">> телефон:"
 DEV="$("$FB" devices 2>/dev/null)"

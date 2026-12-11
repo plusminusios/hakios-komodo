@@ -1,5 +1,6 @@
 #!/bin/bash
 ROOT="${HAKIOS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+USERLAND="${HAKIOS_USERLAND:-$ROOT/userland}"
 # onerun.sh [ID] [SECONDS]
 #
 # One unattended hardware run: find the phone whatever state it is in, boot the
@@ -22,7 +23,7 @@ WATCH="${2:-240}"               # how long to keep reading the console after the
 FB=./platform-tools/fastboot
 ADB=./platform-tools/adb
 IMG="${IMG:-xnu-linux/out/xnu-usbroot-ios-stocklike.img}"   # IMG=... ./onerun.sh to boot another RAM image
-ROOT=emu/hackios-xnu-kernel/userland/system.apfs
+ROOTIMG="${ROOTIMG:-$USERLAND/system.apfs}"
 LOG=logs-phone/night-$ID.txt
 
 mkdir -p logs-phone
@@ -55,7 +56,7 @@ find_phone() {
 }
 
 [ -f "$IMG" ] || { say "нет образа $IMG"; exit 2; }
-[ -f "$ROOT" ] || { say "нет корня $ROOT"; exit 2; }
+[ -f "$ROOTIMG" ] || { say "нет корня $ROOTIMG"; exit 2; }
 
 say "заезд $ID, ядро $(date -r xnu-linux/out/kernel.development.tegu '+%H:%M:%S'), образ $(date -r "$IMG" '+%H:%M:%S')"
 
@@ -87,7 +88,7 @@ done
 [ "$booted" = 1 ] || { say "загрузить образ не удалось -- НИЧЕГО не прошито"; exit 4; }
 
 say "образ загружен в ОЗУ, отдаю корень и слушаю консоль ${WATCH}s"
-timeout "$WATCH" python3 push-root.py --wait --log "$LOG" "$ROOT" 2>&1 | sed 's/^/   /'
+timeout "$WATCH" python3 push-root.py --wait --log "$LOG" "$ROOTIMG" 2>&1 | sed 's/^/   /'
 
 echo
 say "=== итог заезда $ID (лог: $LOG) ==="
