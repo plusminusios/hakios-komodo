@@ -258,8 +258,8 @@ On the phone screen you should see the shim banner, then
 
 This embeds `userland/root.apfs` as `md1`, boots, streams
 `userland/system.apfs` as `md0`, and keeps reading the console until you press
-Ctrl-C. A complete boot reaches SpringBoard in roughly 2–4 minutes (the 2.5 GB
-push is most of it).
+Ctrl-C. A complete boot reaches SpringBoard after a few minutes (the 2.5 GB push
+is a large part of it).
 
 ### Unattended iOS run
 
