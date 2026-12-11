@@ -83,6 +83,9 @@ ln -s "$(command -v adb)" platform-tools/adb
 ln -s "$(command -v fastboot)" platform-tools/fastboot
 ```
 
+The helper scripts print their progress in Russian; the commands and arguments are
+documented here.
+
 ---
 
 ## 3. Build the kernel
