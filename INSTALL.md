@@ -31,8 +31,13 @@ Read [Safety](#safety) before the first boot.
 ### Host
 
 - x86_64 Linux (the build is tested on Arch; any modern distribution works).
-- ~40 GB free disk, 8 GB RAM, 4+ cores recommended.
-- `bash`, `git`, `curl`, `xz`, `make`, `gcc`, `python3` (3.8+).
+- At least 40 GB free disk for a clean kernel build, 8 GB RAM and 4+ cores
+  recommended. Allow more space for the optional iOS userland images.
+- For the kernel build: `bash`, `git`, `curl`, `xz`, `tar`, `make`, `gcc`,
+  `clang`, `clang++`, `flex`, `bison`, `m4`, `perl`, `python3`, `autoconf`, and
+  `automake`. The script also uses `file` and standard archive/ELF utilities.
+- For USB streaming: `libusb-1.0` at runtime. For the optional offline shim test:
+  `aarch64-linux-gnu-gcc`, its binutils, and `xxd`.
 - Android platform-tools (`adb`, `fastboot`). Put them in `platform-tools/` at the
   repository root, or make `adb`/`fastboot` available in `PATH` and adjust the
   scripts.
@@ -41,6 +46,20 @@ Read [Safety](#safety) before the first boot.
 
 The XNU build downloads LLVM 18.1.8, the theos cctools and the macOS 13.3 SDK on
 first use (~1.5 GB).
+
+On Arch, a typical dependency install is:
+
+```bash
+sudo pacman -S --needed base-devel git curl xz tar clang flex bison m4 perl \
+  python autoconf automake libusb android-tools
+# Optional offline shim test:
+sudo pacman -S --needed aarch64-linux-gnu-gcc xxd
+```
+
+On Debian/Ubuntu, install the equivalent build packages and Android Platform-Tools
+from your distribution or Google's official download page. The cross-compiler is
+usually `gcc-aarch64-linux-gnu`; `xxd` may be provided by `xxd` or `vim-common`.
+Package names can vary by release.
 
 ---
 
@@ -62,6 +81,26 @@ hakios-komodo/
 └── ...                    tracked sources and scripts
 ```
 
+Install Google's Android Platform-Tools from
+<https://developer.android.com/tools/releases/platform-tools>, then extract
+`adb` and `fastboot` into `platform-tools/`. Alternatively, install your
+distribution's `adb`/`fastboot` package and create the symlinks shown below.
+
+Create the runtime directories and place the two locally prepared APFS images
+there before a full iOS boot:
+
+```bash
+mkdir -p platform-tools userland logs-phone ipa-serve
+# Copy adb and fastboot into platform-tools/, or symlink binaries from PATH.
+# Copy the legally prepared system.apfs and root.apfs into userland/.
+test -s userland/system.apfs && test -s userland/root.apfs
+```
+
+The kernel-only smoke test does not need APFS images. The full iOS run does; the
+repository cannot build them from the IPSW by itself, and the legally obtained
+userland preparation uses the separate HakiOS/HeliumStudio pipeline described
+below.
+
 Optional environment overrides, if you keep things elsewhere:
 
 | Variable | Default | Meaning |
@@ -73,15 +112,28 @@ Optional environment overrides, if you keep things elsewhere:
 | `EPOCH` | current time | wall clock baked into `boot_args` |
 | `PANICRESET` | `600` | seconds a panic stays on screen before PSCI reset |
 
-`adb` and `fastboot` are expected in `platform-tools/`. If they are in `PATH`,
-replace `./platform-tools/fastboot` with `fastboot` in the helper scripts, or
-create symlinks:
+`adb` and `fastboot` are expected at `platform-tools/` in the repository. If
+they are already in `PATH`, create symlinks:
 
 ```bash
 mkdir -p platform-tools
 ln -s "$(command -v adb)" platform-tools/adb
 ln -s "$(command -v fastboot)" platform-tools/fastboot
 ```
+
+Check the checkout and shell scripts before building:
+
+```bash
+git status --short
+for f in ./*.sh komodo/*.sh komodo/tools/*.sh xnu-linux/*.sh xnu-linux/linux/*.sh; do
+  [ -f "$f" ] || continue
+  bash -n "$f" || exit
+done
+./komodo/shim/test.sh
+```
+
+The shim test is optional and requires the AArch64 cross compiler, matching
+binutils and `xxd`; skip its last line if those optional tools are not installed.
 
 The helper scripts print their progress in Russian; the commands and arguments are
 documented here.
@@ -91,8 +143,7 @@ documented here.
 ## 3. Build the kernel
 
 ```bash
-cd xnu-linux
-./run-build.sh
+./xnu-linux/run-build.sh
 ```
 
 The script is idempotent and logs every step to `xnu-linux/logs/`:
@@ -113,7 +164,7 @@ xnu-linux/out/kernel.development.tegu
 To re-link only after a driver change:
 
 ```bash
-./run-build.sh --from 6
+./xnu-linux/run-build.sh --from 6
 ```
 
 If a step fails, read the log named in the error message. The build does not
@@ -129,7 +180,6 @@ small `md1` support image.
 ### Level 1 — diagnostics, no iOS images needed
 
 ```bash
-cd ..                                   # repository root
 RAMDISK=none ./build-usbroot.sh 64 xnu-diag
 ```
 
@@ -270,7 +320,9 @@ is a large part of it).
 `ios.sh` is the user-facing wrapper: it starts the IPA server, waits for the phone
 (in Android or fastboot), builds an image with touch enabled, boots it, streams
 the root, and lets `teguautoreset` return the phone to Android near the end of the
-requested number of minutes. Keep the cable connected for the whole session.
+requested number of minutes. It requires `userland/system.apfs` and
+`userland/root.apfs`, plus working USB permissions. Keep the cable connected for
+the whole session. It uses `fastboot boot`; it does not flash or erase the phone.
 
 `nightrun.sh` and `nightwatch.sh` are the lower-level unattended wrappers used for
 long investigations.

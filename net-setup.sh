@@ -1,5 +1,4 @@
 #!/bin/sh
-ROOT="${HAKIOS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 # Интернет для телефона через компьютер (HakiOS, push-root.py -> TAP hak0).
 # Запускать от root: sudo sh net-setup.sh   (или pkexec sh net-setup.sh)
 # Действует до перезагрузки компьютера; повторный запуск ничего не ломает.

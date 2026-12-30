@@ -31,8 +31,13 @@
 ### Компьютер
 
 - Linux x86_64 (сборка проверена на Arch; подойдёт любой современный дистрибутив).
-- ~40 ГБ свободного места, 8 ГБ RAM, желательно 4+ ядра.
-- `bash`, `git`, `curl`, `xz`, `make`, `gcc`, `python3` (3.8+).
+- Не менее 40 ГБ свободного места для чистой сборки ядра, 8 ГБ RAM и желательно
+  4+ ядра. Для необязательных образов iOS потребуется дополнительное место.
+- Для сборки ядра: `bash`, `git`, `curl`, `xz`, `tar`, `make`, `gcc`, `clang`,
+  `clang++`, `flex`, `bison`, `m4`, `perl`, `python3`, `autoconf` и `automake`.
+  Скрипт также использует `file` и стандартные утилиты для архивов/ELF.
+- Для передачи по USB нужна runtime-библиотека `libusb-1.0`. Для необязательной
+  офлайн-проверки шима нужны `aarch64-linux-gnu-gcc`, binutils и `xxd`.
 - Android platform-tools (`adb`, `fastboot`). Положите их в `platform-tools/` в
   корне репозитория или добавьте `adb`/`fastboot` в `PATH` и поправьте скрипты.
 - Для уровня 2: ещё место под распакованный IPSW iOS 16.5 и сборку userland
@@ -40,6 +45,20 @@
 
 При первой сборке скачиваются LLVM 18.1.8, cctools из theos и macOS SDK 13.3
 (~1.5 ГБ).
+
+Для Arch типичный набор пакетов:
+
+```bash
+sudo pacman -S --needed base-devel git curl xz tar clang flex bison m4 perl \
+  python autoconf automake libusb android-tools
+# Необязательная офлайн-проверка шима:
+sudo pacman -S --needed aarch64-linux-gnu-gcc xxd
+```
+
+Для Debian/Ubuntu установите эквивалентные пакеты и Android Platform-Tools из
+репозитория дистрибутива либо с официальной страницы Google. Cross-compiler
+обычно называется `gcc-aarch64-linux-gnu`, а `xxd` может входить в `xxd` или
+`vim-common`. Названия зависят от выпуска дистрибутива.
 
 ---
 
@@ -61,6 +80,25 @@ hakios-komodo/
 └── ...                    исходники и скрипты
 ```
 
+Скачайте Android Platform-Tools с официальной страницы Google
+<https://developer.android.com/tools/releases/platform-tools> и распакуйте
+`adb` и `fastboot` в `platform-tools/`. Также можно поставить пакет
+`adb`/`fastboot` из дистрибутива и создать симлинки, как показано ниже.
+
+Создайте каталоги для запуска и до полной загрузки iOS положите туда два
+локально подготовленных образа APFS:
+
+```bash
+mkdir -p platform-tools userland logs-phone ipa-serve
+# Скопируйте adb и fastboot в platform-tools/ или сделайте симлинки из PATH.
+# Скопируйте легально подготовленные system.apfs и root.apfs в userland/.
+test -s userland/system.apfs && test -s userland/root.apfs
+```
+
+Для smoke-теста ядра образы APFS не нужны. Полная загрузка iOS без них не
+возможна: сам репозиторий не собирает их из IPSW; подготовка легально полученного
+userland описана ниже и использует отдельный пайплайн HakiOS/HeliumStudio.
+
 Если что-то лежит в другом месте, есть переменные окружения:
 
 | Переменная | По умолчанию | Смысл |
@@ -72,8 +110,8 @@ hakios-komodo/
 | `EPOCH` | текущее время | время, записываемое в `boot_args` |
 | `PANICRESET` | `600` | сколько секунд паника висит на экране до PSCI-сброса |
 
-`adb` и `fastboot` ожидаются в `platform-tools/`. Если они уже в `PATH`, либо
-поправьте `./platform-tools/fastboot` в скриптах, либо сделайте симлинки:
+`adb` и `fastboot` ожидаются в `platform-tools/` в корне репозитория. Если они
+уже есть в `PATH`, создайте симлинки:
 
 ```bash
 mkdir -p platform-tools
@@ -81,13 +119,27 @@ ln -s "$(command -v adb)" platform-tools/adb
 ln -s "$(command -v fastboot)" platform-tools/fastboot
 ```
 
+Проверьте checkout и синтаксис скриптов до сборки:
+
+```bash
+git status --short
+for f in ./*.sh komodo/*.sh komodo/tools/*.sh xnu-linux/*.sh xnu-linux/linux/*.sh; do
+  [ -f "$f" ] || continue
+  bash -n "$f" || exit
+done
+./komodo/shim/test.sh
+```
+
+Тест шима необязательный; ему нужны AArch64 cross-compiler, соответствующие
+binutils и `xxd`. Если эти необязательные инструменты не установлены, пропустите
+последнюю строку.
+
 ---
 
 ## 3. Сборка ядра
 
 ```bash
-cd xnu-linux
-./run-build.sh
+./xnu-linux/run-build.sh
 ```
 
 Скрипт идемпотентен, каждый шаг пишет лог в `xnu-linux/logs/`:
@@ -108,7 +160,7 @@ xnu-linux/out/kernel.development.tegu
 Перелинковать только после правки драйвера:
 
 ```bash
-./run-build.sh --from 6
+./xnu-linux/run-build.sh --from 6
 ```
 
 Если шаг упал, читайте лог, указанный в сообщении об ошибке: сборка не
@@ -124,7 +176,6 @@ xnu-linux/out/kernel.development.tegu
 ### Уровень 1 — диагностика, образы iOS не нужны
 
 ```bash
-cd ..                                   # корень репозитория
 RAMDISK=none ./build-usbroot.sh 64 xnu-diag
 ```
 
@@ -264,6 +315,8 @@ ip addr show hak0
 `ios.sh` — пользовательская обёртка: поднимает IPA-сервер, ждёт телефон (в
 Android или fastboot), собирает образ с тачем, загружает его, заливает корень и
 даёт `teguautoreset` вернуть телефон в Android ближе к концу заданного времени.
+Нужны `userland/system.apfs`, `userland/root.apfs` и настроенные права USB.
+Скрипт использует только `fastboot boot`, ничего не прошивает и не стирает.
 Кабель должен быть подключён всю сессию.
 
 `nightrun.sh` и `nightwatch.sh` — низкоуровневые обёртки для длинных

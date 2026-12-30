@@ -134,16 +134,29 @@ Android platform-tools не отслеживаются и готовятся л�
 
 ## Сборка и запуск
 
-Коротко:
+### Быстрый запуск
+
+Для полной загрузки iOS нужны Pixel 9 Pro XL с разблокированным
+загрузчиком, Linux x86_64, Android `adb`/`fastboot` и два локальных образа APFS:
+`userland/system.apfs` и `userland/root.apfs`. Образы не входят в репозиторий и
+здесь не распространяются. После их подготовки полный сценарий запуска:
 
 ```bash
-cd xnu-linux && ./run-build.sh          # скачать тулчейны, собрать kernel.development.tegu
-cd .. && ./build-usbroot.sh 2600 xnu-usbroot
-./boot-usbroot.sh ios                   # fastboot boot; затем залить корень
+git clone https://github.com/plusminusios/hakios-komodo.git
+cd hakios-komodo
+./xnu-linux/run-build.sh                 # первая сборка скачивает тулчейн
+sudo install -Dm644 99-hakios-usbroot.rules /etc/udev/rules.d/99-hakios-usbroot.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+sudo ./net-setup.sh                      # необязательно; сеть нужна для iOS
+./ios.sh 60                              # только fastboot boot; USB не отключать
 ```
 
-Полная загрузка iOS, настройка USB и сети на хосте, раскладка образов и
-диагностика — в **[INSTALL.ru.md](INSTALL.ru.md)**.
+До запуска `ios.sh` положите два APFS-файла в `userland/`, а Android Platform-Tools
+— в `platform-tools/`; этот репозиторий не создаёт образы. Подготовка образов и
+все требования к хосту описаны в **[INSTALL.ru.md](INSTALL.ru.md)**. Необязательная
+офлайн-проверка шима: `./komodo/shim/test.sh` (нужны AArch64 cross-compiler и
+`xxd`).
 
 ## Безопасность
 
